@@ -18,8 +18,8 @@ Base = declarative_base()
     The engine purposes is just to connect w/ the database. SqlAlchemy needs
     this connection to work with. Everytime i change my database, i need to get
     a session, i.e, i need to connect and modify or just read my database.
-    This finally is necessary, because, if something locks my sessioh, i have the
-    guarantee that eventually it'll be closed.
+    This finally is necessary, because, if something locks my sessioh
+    i have the guarantee that eventually it'll be closed.
 """
 
 
