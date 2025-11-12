@@ -1,8 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-
+import asyncio
 from database.database import get_session
+from sqlalchemy.ext.asyncio import AsyncSession
 from models.cars import Cars
 from schemas.schemas import CarList, CarPartialUpdate, CarPublic, CarSchema
 
@@ -14,12 +15,13 @@ router = APIRouter(prefix="/api/v1/cars", tags=["cars"])
     response_model=CarSchema,
     status_code=status.HTTP_201_CREATED
 )
-def create_cars(car: CarSchema,
-                session: Session = Depends(get_session)) -> CarSchema:
+async def create_cars(car: CarSchema,
+                session: AsyncSession = Depends(get_session)) -> CarSchema:
+    
     car = Cars(**car.model_dump())
     session.add(car)
-    session.commit()
-    session.refresh(car)
+    await session.commit()
+    await session.refresh(car)
     return car
 
 
@@ -28,12 +30,12 @@ def create_cars(car: CarSchema,
     response_model=CarList,
     status_code=status.HTTP_200_OK
 )
-def list_cars(session: Session = Depends(get_session),
+async def list_cars(session: AsyncSession = Depends(get_session),
               offset: int = 0,
               limit: int = 100
-              ) -> dict:
-    query = session.scalars(select(Cars).offset(offset).limit(limit))
-    cars = query.all()
+              ) -> CarList:
+    result = await session.execute(select(Cars).offset(offset).limit(limit))
+    cars = result.scalars().all()
 
     if not cars:
         raise HTTPException(status_code=400, detail="No cars registered.")
@@ -48,15 +50,17 @@ def list_cars(session: Session = Depends(get_session),
     response_model=CarPublic,
     status_code=status.HTTP_200_OK
 )
-def get_car(
+async def get_car(
     car_id: int,
-    session: Session = Depends(get_session)
+    session: AsyncSession = Depends(get_session)
 ) -> CarPublic:
-    car = session.query(Cars).filter(Cars.id == car_id).first()
-    if not car:
+    result = await session.execute(select(Cars).where(Cars.id == car_id))
+    car_db = result.scalar_one_or_none()
+    
+    if not car_db:
         raise HTTPException(status_code=404, detail="Car not found.")
 
-    return car
+    return car_db
 
 
 @router.put(
@@ -64,13 +68,14 @@ def get_car(
     response_model=CarPublic,
     status_code=status.HTTP_200_OK
 )
-def edit_car(
+async def edit_car(
     car_id: int,
     car: CarSchema,
-    session: Session = Depends(get_session)
+    session: AsyncSession = Depends(get_session)
 ) -> CarPublic:
 
-    car_db = session.query(Cars).filter(Cars.id == car_id).first()
+    result = await session.execute(select(Cars).where(Cars.id==car_id))
+    car_db = result.scalar_one_or_none()
 
     if not car_db:
         raise HTTPException(status_code=404, detail="Car not found")
@@ -78,8 +83,8 @@ def edit_car(
     for field, value in car.model_dump().items():
         setattr(car_db, field, value)
 
-    session.commit()
-    session.refresh(car_db)
+    await session.commit()
+    await session.refresh(car_db)
 
     return car_db
 
@@ -89,14 +94,15 @@ def edit_car(
     response_model=CarPublic,
     status_code=status.HTTP_200_OK
 )
-def patch_car(
+async def patch_car(
     car_id: int,
     car_update: CarPartialUpdate,
-    session: Session = Depends(get_session)
+    session: AsyncSession = Depends(get_session)
 ) -> CarPublic:
-    car = session.query(Cars).filter(Cars.id == car_id).first()
+    result = await session.execute(select(Cars).where(Cars.id==car_id))
+    car_db = result.scalar_one_or_none()
 
-    if not car:
+    if not car_db:
         raise HTTPException(status_code=404, detail="Car not found.")
 
     car_dict = {k: v
@@ -105,25 +111,28 @@ def patch_car(
                 }
 
     for field, value in car_dict.items():
-        setattr(car, field, value)
+        setattr(car_db, field, value)
 
-    session.commit()
-    session.refresh(car)
+    await session.commit()
+    await session.refresh(car_db)
 
-    return car
+    return car_db
 
 
 @router.delete(
     path="/delete-{car_id}",
     status_code=status.HTTP_204_NO_CONTENT
 )
-def delete_car(
+async def delete_car(
     car_id: int,
-    session: Session = Depends(get_session)
+    session: AsyncSession = Depends(get_session)
 ) -> None:
-    car = session.query(Cars).filter(Cars.id == car_id).first()
-    if not car:
+    result = await session.execute(select(Cars).where(Cars.id==car_id))
+
+    car_db = result.scalar_one_or_none()
+    
+    if not car_db:
         raise HTTPException(status_code=404, detail="Car not found.")
 
-    session.delete(car)
-    session.commit()
+    await session.delete(car_db)
+    await session.commit()

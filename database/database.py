@@ -1,16 +1,27 @@
+import asyncio
 import os
 
 from dotenv import load_dotenv
-from sqlalchemy import create_engine
 from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 
 # gets all env files
 load_dotenv()
 
 DATABASE_URL = os.getenv("DATABASE")
-engine = create_engine(DATABASE_URL)  # its connects with the database
-SessionLocal = sessionmaker(autoflush=False, bind=engine)
+"""
+    We connect to the database using async functions,
+    need to specify it on class_ method as async
+    by default, sqlalchemy after a commit expires all the
+    objects in session, maybe something to do w/
+    the laziness
+"""
+
+engine = create_async_engine(DATABASE_URL)  
+SessionLocal = async_sessionmaker(autoflush=False, 
+                            bind=engine,
+                            class_= AsyncSession, 
+                            expire_on_commit=False)
 
 Base = declarative_base()
 
@@ -23,9 +34,9 @@ Base = declarative_base()
 """
 
 
-def get_session():
+async def get_session():
     session = SessionLocal()
     try:
         yield session
     finally:
-        session.close()
+        await session.close()
